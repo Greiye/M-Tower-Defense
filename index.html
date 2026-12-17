@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hold the gate of Eylon</title>
+<meta name="claude:search" content="A simple tower defense game played in the browser with mouse or touch. You place elven archers, clockwork crossbows, night sentries and smoke mortars along a forest path to stop waves of goblins, orcs and bugbears before they break a village gate. Ten waves alternate day and night, and a final boss attacks on the last wave. Drawn with simple shapes on a canvas in moss green, grey stone and red lantern light.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dfe5d2,#111a14);--panel:light-dark(#f2f4ea,#1b261e);--ink:light-dark(#1a231c,#e5ead8);--soft:light-dark(#4b5a4c,#a9b59f);--line:light-dark(#b9c3ad,#2f3d32);--red:#c8362b;--moss:light-dark(#2f5d34,#7fb26f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1100px;margin:0 auto;padding:16px}
+h1{font:700 clamp(28px,5vw,46px)/1.05 Alegreya,Georgia,serif;margin:4px 0 6px}
+.sub{color:var(--soft);margin:0 0 14px;max-width:70ch}
+.hud{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 14px;background:var(--panel);border:1px solid var(--line);border-bottom:0;border-radius:12px 12px 0 0;font-weight:500}
+.hud b{font-size:20px}
+.hud .tod{margin-left:auto;font-weight:700}
+.stage{position:relative;background:#0c140e;border:1px solid var(--line);line-height:0}
+canvas{width:100%;height:auto;display:block;touch-action:manipulation;cursor:pointer}
+.over{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(8,14,10,.72);line-height:1.45;padding:16px}
+.over[hidden]{display:none}
+.card{background:var(--panel);color:var(--ink);border-radius:14px;padding:20px 22px;max-width:440px;text-align:center;border:1px solid var(--line)}
+.card h2{font:700 30px/1.1 Alegreya,serif;margin:0 0 8px}
+.card p{margin:0 0 14px;color:var(--soft)}
+.bar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:10px;background:var(--panel);border:1px solid var(--line);border-top:0}
+.tw{font:inherit;color:inherit;background:var(--bg);border:2px solid var(--line);border-radius:10px;padding:8px 6px;min-height:58px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;line-height:1.15}
+.tw .n{font-weight:700;font-size:15px;text-align:center}
+.tw .c{color:var(--soft);font-size:14px}
+.tw[aria-pressed=true]{border-color:var(--red);background:light-dark(#f8e4df,#3a1f1b)}
+.tw:disabled{opacity:.45;cursor:not-allowed}
+.act{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px}
+.info{flex:1 1 260px;color:var(--soft);font-size:15px}
+.info strong{color:var(--ink)}
+button.b{font:700 16px "Alegreya Sans",sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.go{background:var(--red);border-color:var(--red);color:#fff}
+button.b:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,.tw:focus-visible{outline:3px solid var(--moss);outline-offset:2px}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:18px;margin-top:22px}
+.notes h3{font:700 22px/1.1 Alegreya,serif;margin:0 0 8px}
+.notes ul{margin:0;padding:0;list-style:none}
+.notes li{padding:8px 0;border-top:1px solid var(--line)}
+.notes li b{color:var(--ink)}
+.notes li span{color:var(--soft)}
+.small{font-size:14px;color:var(--soft);margin-top:18px}
+@media(max-width:560px){main{padding:10px}.tw .n{font-size:13px}.hud{font-size:14px}.hud b{font-size:17px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Hold the gate of Eylon</h1>
+<p class="sub">The night of the raid, the lifting gate was left half open. This time the watch is ready. Build along the forest road and keep goblins, orcs and bugbears out of the glade for ten waves.</p>
+
+<div class="hud" aria-live="polite">
+  <span>Wave <b id="hWave">0</b>/10</span>
+  <span>Gate <b id="hGate">20</b></span>
+  <span>Coin <b id="hCoin">0</b></span>
+  <span>Avoidance Spell <b id="hSpell">15%</b></span>
+  <span class="tod" id="hTod">Day</span>
+</div>
+<div class="stage">
+  <canvas id="cv" width="1000" height="600" aria-label="Game map: a forest road leading to the walled gate of Eylon"></canvas>
+  <div class="over" id="over">
+    <div class="card">
+      <h2 id="oTitle">The watch begins</h2>
+      <p id="oText">Pick a defender below, then tap an open patch of forest to build it. Tap a defender to upgrade or sell it. Elvari see best by day, Umbra by night.</p>
+      <button class="b go" id="oBtn">Take the wall</button>
+    </div>
+  </div>
+</div>
+<div class="bar" id="bar"></div>
+<div class="act">
+  <div class="info" id="info">Choose a defender, then tap the map.</div>
+  <button class="b" id="upBtn" hidden>Upgrade</button>
+  <button class="b" id="sellBtn" hidden>Sell</button>
+  <button class="b" id="spdBtn" aria-pressed="false">Speed 1×</button>
+  <button class="b go" id="waveBtn">Start wave 1</button>
+</div>
+
+<section class="notes">
+  <div>
+    <h3>The watch</h3>
+    <ul>
+      <li><b>Elvari archer.</b> <span>Archers on the wall by day. Upgrade: duskglass, the deep-quartz spyglass that works at dusk as well as noon, so the archer loses nothing at night.</span></li>
+      <li><b>Pendulum repeater.</b> <span>Eylon's top export, a clockwork crossbow that recocks on a swinging weight. Fast, but orc hide shrugs off its light bolts. Upgrade: a finer escapement from the clockwright's bench.</span></li>
+      <li><b>Umbral sentry.</b> <span>Drow who rise from the cave mouths at dusk. Short reach, hard hits, far stronger at night. Upgrade: a silkbend blade.</span></li>
+      <li><b>Gas-mortar.</b> <span>Lobs sealed shells of burning, choking smoke that hurt everything nearby. Almost never sold. Upgrade: heavier shells.</span></li>
+    </ul>
+  </div>
+  <div>
+    <h3>The raiders</h3>
+    <ul>
+      <li><b>Goblin.</b> <span>Small and quick, needle teeth, spears no longer than a man's arm.</span></li>
+      <li><b>Green-sick goblin.</b> <span>Marked with green pustules. Frailer and faster, and they come in swarms.</span></li>
+      <li><b>Orc.</b> <span>Broad and tusked, axes on their shoulders. Slow and thick-skinned.</span></li>
+      <li><b>Bugbear.</b> <span>Huge hairy brutes that drive the goblins forward with spiked clubs: goblins near one run faster.</span></li>
+      <li><b>The one-eared warlord.</b> <span>The biggest bugbear of all, blotched with the green sickness. He leads the last wave.</span></li>
+    </ul>
+  </div>
+</section>
+<p class="small">The Avoidance Spell slows raiders in its vertigo and hiding layers, but it is thousands of years old and weakens with every wave. Odd waves come by day, even waves by night.</p>
+</main>
+
+<script>
+{
+const cv=document.getElementById('cv'),cx=cv.getContext('2d');
+const W=1000,H=600,T=40,COLS=25,ROWS=15,WALL=22;
+const $=i=>document.getElementById(i);
+
+// ---------- data ----------
+const TOW={
+  archer:{n:'Elvari archer',cost:60,up:60,un:'Duskglass',col:'#3f7a3a',
+    lv:[{dmg:12,rate:.85,rng:120,spd:520},{dmg:17,rate:.8,rng:150,spd:560}]},
+  rep:{n:'Pendulum repeater',cost:80,up:70,un:'Fine escapement',col:'#8a6236',
+    lv:[{dmg:6,rate:.22,rng:100,spd:620},{dmg:8,rate:.14,rng:110,spd:660}]},
+  sent:{n:'Umbral sentry',cost:70,up:70,un:'Silkbend blade',col:'#4a3f5c',
+    lv:[{dmg:34,rate:1,rng:85},{dmg:56,rate:.85,rng:90}]},
+  mort:{n:'Gas-mortar',cost:120,up:100,un:'Heavier shells',col:'#5d6658',
+    lv:[{dmg:18,rate:2.4,rng:150,spl:50,burn:8,bt:2},{dmg:26,rate:2.2,rng:160,spl:65,burn:14,bt:3}]}
+};
+const KEYS=['archer','rep','sent','mort'];
+const EN={
+  gob:{n:'Goblin',hp:28,spd:62,arm:0,bty:5,gate:1,r:9,col:'#5f9a3c'},
+  sick:{n:'Green-sick goblin',hp:18,spd:80,arm:0,bty:4,gate:1,r:8,col:'#8fd24a'},
+  orc:{n:'Orc',hp:120,spd:40,arm:4,bty:14,gate:2,r:13,col:'#6b7a5c'},
+  bug:{n:'Bugbear',hp:220,spd:36,arm:2,bty:22,gate:3,r:16,col:'#7a5530',aura:1},
+  boss:{n:'The one-eared warlord',hp:2600,spd:28,arm:5,bty:0,gate:20,r:22,col:'#6a4a26',aura:1,boss:1}
+};
+// [type,count,gap seconds,start delay]
+const WAVES=[
+  [['gob',10,1.1,0]],
+  [['gob',12,.9,0],['sick',6,.6,4]],
+  [['gob',12,.8,0],['orc',3,2.2,3]],
+  [['sick',18,.45,0],['bug',2,4,3]],
+  [['gob',14,.6,0],['orc',6,1.6,2]],
+  [['bug',3,3,0],['gob',22,.45,1]],
+  [['orc',8,1.3,0],['bug',2,4,4],['sick',14,.4,6]],
+  [['bug',4,2.5,0],['gob',18,.4,1],['sick',12,.35,6],['orc',4,1.8,9]],
+  [['orc',10,1.1,0],['bug',5,2.2,3],['sick',16,.35,8]],
+  [['gob',20,.35,0],['orc',6,1.4,3],['bug',6,2,5],['boss',1,0,11],['sick',20,.3,13]]
+];
+
+// ---------- map ----------
+const WP=[[-1,2],[5,2],[5,11],[11,11],[11,3],[17,3],[17,9],[21.5,9]].map(([c,r])=>[c*T+T/2,r*T+T/2]);
+const segLen=[];let pathLen=0;
+for(let i=0;i<WP.length-1;i++){const l=Math.hypot(WP[i+1][0]-WP[i][0],WP[i+1][1]-WP[i][1]);segLen.push(l);pathLen+=l}
+const key=(c,r)=>c+','+r;
+const pathT=new Set();
+for(let i=0;i<WP.length-1;i++){
+  const [x0,y0]=WP[i],[x1,y1]=WP[i+1],n=Math.ceil(segLen[i]/8);
+  for(let k=0;k<=n;k++){const x=x0+(x1-x0)*k/n,y=y0+(y1-y0)*k/n;pathT.add(key(Math.floor(x/T),Math.floor(y/T)))}
+}
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const trees=new Set();
+for(let c=0;c<WALL;c++)for(let r=0;r<ROWS;r++){
+  const k=key(c,r);if(pathT.has(k))continue;
+  let near=false;for(let dc=-1;dc<=1;dc++)for(let dr=-1;dr<=1;dr++)if(pathT.has(key(c+dc,r+dr)))near=true;
+  if(rnd()<(near?.06:.2))trees.add(k);
+}
+const zone=x=>x<8*T?0:x<16*T?1:2;
+const ZN=['The itch','The vertigo','The hiding'];
+
+// ---------- background ----------
+const bg=document.createElement('canvas');bg.width=W;bg.height=H;
+{
+  const g=bg.getContext('2d');
+  g.fillStyle='#2c4a2c';g.fillRect(0,0,W,H);
+  for(let i=0;i<900;i++){g.fillStyle=rnd()<.5?'rgba(20,40,22,.35)':'rgba(70,110,60,.25)';g.beginPath();g.arc(rnd()*W,rnd()*H,2+rnd()*7,0,7);g.fill()}
+  // spell layers
+  [[8,'rgba(160,140,80,.06)'],[16,'rgba(120,90,160,.08)']].forEach(([c,f])=>{g.fillStyle=f;g.fillRect(c*T,0,(c===8?8:6)*T,H)});
+  // path
+  g.lineCap='round';g.lineJoin='round';
+  g.strokeStyle='#5b4a33';g.lineWidth=36;g.beginPath();WP.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke();
+  g.strokeStyle='#7a6545';g.lineWidth=26;g.stroke();
+  for(let i=0;i<260;i++){const s=rnd()*pathLen,[x,y]=at(s);g.fillStyle='rgba(50,38,24,.5)';g.fillRect(x+(rnd()-.5)*22,y+(rnd()-.5)*22,2,2)}
+  // goblin stakes at the forest edge
+  for(let i=0;i<5;i++){const x=14+i*7,y=30+i*30;g.strokeStyle='#d9ceb4';g.lineWidth=3;g.beginPath();g.moveTo(x,y+26);g.lineTo(x+2,y);g.stroke();g.fillStyle='#bdb29a';g.beginPath();g.arc(x+2,y-3,4,0,7);g.fill()}
+  for(let i=0;i<4;i++){const x=16+i*8,y=150+i*26;g.strokeStyle='#d9ceb4';g.lineWidth=3;g.beginPath();g.moveTo(x,y+24);g.lineTo(x+1,y);g.stroke()}
+  // trees
+  trees.forEach(k=>{const [c,r]=k.split(',').map(Number),x=c*T+T/2,y=r*T+T/2;
+    g.fillStyle='rgba(0,0,0,.3)';g.beginPath();g.ellipse(x+3,y+6,15,10,0,0,7);g.fill();
+    g.fillStyle='#1d3a20';g.beginPath();g.arc(x,y,16,0,7);g.fill();
+    g.fillStyle='#2f5a2e';g.beginPath();g.arc(x-4,y-4,10,0,7);g.fill()});
+  // glade beyond the wall
+  g.fillStyle='#3d6a3a';g.fillRect((WALL+1)*T,0,W,H);
+  for(let r=0;r<ROWS;r+=2){g.fillStyle='#6b4d2e';g.fillRect((WALL+1)*T+12,r*T+8,22,14);g.fillStyle='#4f8b45';g.fillRect((WALL+1)*T+46,r*T+12,24,10)}
+  // treehouses and red lights
+  [[960,60],[948,250],[962,450]].forEach(([x,y])=>{g.fillStyle='#5a3f26';g.beginPath();g.arc(x,y,18,0,7);g.fill();g.fillStyle='#3a2918';g.beginPath();g.moveTo(x-22,y-8);g.lineTo(x,y-30);g.lineTo(x+22,y-8);g.fill()});
+  g.strokeStyle='rgba(200,180,140,.6)';g.lineWidth=1.5;g.beginPath();g.moveTo(960,60);g.quadraticCurveTo(940,160,948,250);g.quadraticCurveTo(940,360,962,450);g.stroke();
+  for(let i=0;i<14;i++){const y=70+i*28,x=948+Math.sin(i)*8;g.fillStyle='#ff4a36';g.beginPath();g.arc(x,y,2.4,0,7);g.fill();g.fillStyle='rgba(255,80,50,.18)';g.beginPath();g.arc(x,y,7,0,7);g.fill()}
+  // wall
+  g.fillStyle='#6f736c';g.fillRect(WALL*T,0,T,H);
+  for(let r=0;r<30;r++)for(let k=0;k<2;k++){g.strokeStyle='#4c504a';g.lineWidth=1;g.strokeRect(WALL*T+(r%2?k*20-10:k*20),r*20,20,20)}
+  g.fillStyle='rgba(60,110,50,.5)';for(let i=0;i<30;i++)g.fillRect(WALL*T+rnd()*36,rnd()*H,6,3);
+  // zone labels
+  g.font='600 14px "Alegreya Sans",sans-serif';g.fillStyle='rgba(235,230,200,.55)';
+  g.fillText(ZN[0],60,H-12);g.fillText(ZN[1],8*T+8,H-12);g.fillText(ZN[2],16*T+8,H-12);
+}
+function at(s){
+  for(let i=0;i<segLen.length;i++){if(s<=segLen[i]){const t=s/segLen[i];return[WP[i][0]+(WP[i+1][0]-WP[i][0])*t,WP[i][1]+(WP[i+1][1]-WP[i][1])*t]}s-=segLen[i]}
+  return WP[WP.length-1].slice();
+}
+
+// ---------- state ----------
+let S;
+function fresh(){return{wave:0,coin:200,gate:20,towers:[],en:[],shots:[],fx:[],queue:[],clock:0,running:false,over:false,won:false,pick:'archer',sel:null}}
+const night=()=>{const w=S.running?S.wave:S.wave+1;return w%2===0};
+const spell=()=>Math.max(0,.15-.015*Math.max(0,(S.running?S.wave:S.wave+1)-1));
+const towerAt=(c,r)=>S.towers.find(t=>t.c===c&&t.r===r);
+const buildable=(c,r)=>c>=0&&c<WALL&&r>=0&&r<ROWS&&!pathT.has(key(c,r))&&!trees.has(key(c,r))&&!towerAt(c,r);
+function stats(t){
+  const b=TOW[t.t].lv[t.lv],s={...b},n=night();
+  if(t.t==='archer'&&n&&t.lv===0)s.rng*=.8;
+  if(t.t==='archer'&&!n)s.rng*=1.1;
+  if(t.t==='sent'&&n)s.dmg*=1.6;
+  return s;
+}
+
+// ---------- waves ----------
+function startWave(){
+  if(S.running||S.over||S.wave>=10)return;
+  S.wave++;S.running=true;S.clock=0;S.queue=[];
+  const hpm=1+.13*(S.wave-1);
+  WAVES[S.wave-1].forEach(([ty,n,gap,del])=>{for(let i=0;i<n;i++)S.queue.push({at:del+i*gap,ty,hpm})});
+  S.queue.sort((a,b)=>a.at-b.at);ui();
+}
+function spawn(q){const d=EN[q.ty],hp=Math.round(d.hp*(d.boss?1:q.hpm));S.en.push({ty:q.ty,d,hp,max:hp,s:0,burn:0,bt:0,x:WP[0][0],y:WP[0][1],wob:rnd()*6})}
+function endWave(){
+  S.running=false;
+  if(S.wave>=10){S.over=true;S.won=true;showOver();return}
+  S.coin+=25+5*S.wave;ui();
+}
+
+// ---------- update ----------
+function hurt(e,dmg){const a=Math.max(1,dmg-e.d.arm);e.hp-=a}
+function update(dt){
+  if(!S.running)return;
+  S.clock+=dt;
+  while(S.queue.length&&S.queue[0].at<=S.clock)spawn(S.queue.shift());
+  const sp=spell(),auras=S.en.filter(e=>e.d.aura);
+  for(const e of S.en){
+    let v=e.d.spd;
+    const z=zone(e.x);if(z>0)v*=1-sp;
+    if(e.ty==='gob'||e.ty==='sick'){for(const a of auras)if(Math.hypot(a.x-e.x,a.y-e.y)<75){v*=1.35;break}}
+    e.s+=v*dt;[e.x,e.y]=at(e.s);
+    if(e.bt>0){e.bt-=dt;e.hp-=e.burn*dt}
+    if(e.s>=pathLen){e.done=true;S.gate-=e.d.gate;S.fx.push({k:'hit',x:WALL*T,y:e.y,t:.5})}
+  }
+  for(const e of S.en)if(e.hp<=0&&!e.done){e.dead=true;S.coin+=e.d.bty;S.fx.push({k:'pop',x:e.x,y:e.y,t:.4,c:e.d.col})}
+  S.en=S.en.filter(e=>!e.dead&&!e.done);
+  if(S.gate<=0){S.gate=0;S.over=true;S.running=false;showOver();ui();return}
+  // towers
+  for(const t of S.towers){
+    t.cd-=dt;const s=stats(t);
+    if(t.cd>0)continue;
+    let best=null;
+    for(const e of S.en){if(Math.hypot(e.x-t.x,e.y-t.y)<=s.rng&&(!best||e.s>best.s))best=e}
+    if(!best)continue;
+    t.cd=s.rate;t.ang=Math.atan2(best.y-t.y,best.x-t.x);
+    if(t.t==='sent'){hurt(best,s.dmg);S.fx.push({k:'slash',x:best.x,y:best.y,t:.18})}
+    else if(t.t==='mort'){const lead=Math.min(best.s+best.d.spd*.7,pathLen),[tx,ty]=at(lead);S.shots.push({k:'shell',x:t.x,y:t.y,sx:t.x,sy:t.y,tx,ty,t:0,dur:.7,s})}
+    else S.shots.push({k:t.t,x:t.x,y:t.y,tg:best,dmg:s.dmg,spd:s.spd});
+  }
+  // shots
+  for(const p of S.shots){
+    if(p.k==='shell'){p.t+=dt;const f=Math.min(1,p.t/p.dur);p.x=p.sx+(p.tx-p.sx)*f;p.y=p.sy+(p.ty-p.sy)*f-Math.sin(f*Math.PI)*60;
+      if(f>=1){p.gone=true;for(const e of S.en)if(Math.hypot(e.x-p.tx,e.y-p.ty)<=p.s.spl){hurt(e,p.s.dmg);e.burn=Math.max(e.burn,p.s.burn);e.bt=p.s.bt}S.fx.push({k:'smoke',x:p.tx,y:p.ty,t:p.s.bt,r:p.s.spl})}
+      continue}
+    const e=p.tg;if(!S.en.includes(e)){p.gone=true;continue}
+    const dx=e.x-p.x,dy=e.y-p.y,d=Math.hypot(dx,dy),m=p.spd*dt;
+    if(d<=m+e.d.r*.5){hurt(e,p.dmg);p.gone=true}else{p.x+=dx/d*m;p.y+=dy/d*m;p.a=Math.atan2(dy,dx)}
+  }
+  S.shots=S.shots.filter(p=>!p.gone);
+  for(const f of S.fx)f.t-=dt;S.fx=S.fx.filter(f=>f.t>0);
+  if(!S.queue.length&&!S.en.length)endWave();
+}
+
+// ---------- draw ----------
+function circle(x,y,r,f){cx.fillStyle=f;cx.beginPath();cx.arc(x,y,r,0,7);cx.fill()}
+function drawTower(t,sel){
+  const {x,y}=t,d=TOW[t.t];
+  circle(x+2,y+3,17,'rgba(0,0,0,.35)');circle(x,y,17,'#7d817a');circle(x,y,13,'#5f635d');
+  cx.save();cx.translate(x,y);cx.rotate(t.ang||0);
+  if(t.t==='archer'){circle(0,0,9,d.col);cx.strokeStyle='#e8dcb6';cx.lineWidth=2.5;cx.beginPath();cx.arc(4,0,10,-1.2,1.2);cx.stroke();circle(-1,0,4,'#e9d7a8')}
+  else if(t.t==='rep'){cx.fillStyle=d.col;cx.fillRect(-9,-9,18,18);cx.fillStyle='#3a2a18';cx.fillRect(4,-2,12,4);cx.strokeStyle='#d8b25a';cx.lineWidth=2;cx.beginPath();cx.arc(-2,0,5,0,7);cx.stroke()}
+  else if(t.t==='sent'){circle(0,0,10,d.col);cx.fillStyle='#c6c9d4';cx.fillRect(6,-1.5,12,3);circle(3,-3,1.8,'#ff4a36');circle(3,3,1.8,'#ff4a36')}
+  else{circle(0,0,10,d.col);cx.fillStyle='#343a32';cx.fillRect(0,-5,15,10);circle(0,0,4,'#9aa68c')}
+  cx.restore();
+  if(t.lv){cx.strokeStyle='#e6c25a';cx.lineWidth=2.5;cx.beginPath();cx.arc(x,y,18,0,7);cx.stroke()}
+  if(sel){const s=stats(t);cx.strokeStyle='rgba(255,240,200,.8)';cx.lineWidth=2;cx.setLineDash([6,5]);cx.beginPath();cx.arc(x,y,s.rng,0,7);cx.stroke();cx.setLineDash([]);cx.fillStyle='rgba(255,240,200,.07)';cx.fill()}
+}
+function drawEnemy(e){
+  const {x,y}=e,d=e.d,r=d.r,b=Math.sin(S.clock*10+e.wob)*1.5;
+  circle(x+2,y+4,r,'rgba(0,0,0,.3)');
+  if(d.aura){cx.fillStyle=d.col;cx.beginPath();for(let i=0;i<16;i++){const a=i/16*6.283,rr=i%2?r:r+4;cx.lineTo(x+Math.cos(a)*rr,y+b+Math.sin(a)*rr)}cx.fill();circle(x,y+b,r*.65,'#5a3d1f')}
+  else circle(x,y+b,r,d.col);
+  if(e.ty==='gob'||e.ty==='sick'){cx.fillStyle='#4a3420';cx.fillRect(x-r,y+b+2,r*2,2.5);circle(x-3,y+b-2,1.6,'#ffe066');circle(x+3,y+b-2,1.6,'#ffe066')}
+  if(e.ty==='sick'||e.ty==='boss'){for(let i=0;i<(d.boss?7:3);i++)circle(x+Math.cos(i*2.4)*r*.55,y+b+Math.sin(i*2.4)*r*.55,d.boss?2.6:1.6,'#a8ff4a')}
+  if(e.ty==='orc'){cx.fillStyle='#f0ead8';cx.fillRect(x-6,y+b+3,2.5,6);cx.fillRect(x+3.5,y+b+3,2.5,6);circle(x-4,y+b-3,2,'#ffb347');circle(x+4,y+b-3,2,'#ffb347')}
+  if(d.aura){circle(x-r*.3,y+b-r*.25,2.4,'#ffd34a');circle(x+r*.3,y+b-r*.25,2.4,'#ffd34a');
+    if(d.boss){circle(x-r*.75,y+b-r*.8,6,'#4e351b')}else{circle(x-r*.75,y+b-r*.8,4.5,'#4e351b');circle(x+r*.75,y+b-r*.8,4.5,'#4e351b')}
+    if(d.boss)circle(x+r*.8,y+b-r*.8,2,'#8a2a20')}
+  if(e.bt>0)circle(x,y+b,r+3,'rgba(150,170,90,.25)');
+  if(e.hp<e.max||d.boss){const w=d.boss?60:r*2+6;cx.fillStyle='#1b1b1b';cx.fillRect(x-w/2,y-r-12,w,5);cx.fillStyle=d.boss?'#e0402a':'#7fe05a';cx.fillRect(x-w/2,y-r-12,w*Math.max(0,e.hp/e.max),5)}
+}
+function draw(){
+  cx.drawImage(bg,0,0);
+  // gate
+  const gy=9*T;cx.fillStyle='#3a2a18';cx.fillRect(WALL*T+4,gy-T/2+4,T-8,T*2-8);
+  cx.strokeStyle='#1c140b';cx.lineWidth=3;for(let i=0;i<4;i++){cx.beginPath();cx.moveTo(WALL*T+8+i*8,gy-T/2+6);cx.lineTo(WALL*T+8+i*8,gy+T*1.5-6);cx.stroke()}
+  const gf=S.gate/20;cx.fillStyle=gf>.5?'#7fe05a':gf>.25?'#f0c040':'#e0402a';cx.fillRect(WALL*T+4,gy-T/2-6,(T-8)*gf,4);
+  // build hints
+  if(S.pick&&!S.sel&&!S.over){for(let c=0;c<WALL;c++)for(let r=0;r<ROWS;r++)if(buildable(c,r)){cx.strokeStyle='rgba(255,255,230,.08)';cx.lineWidth=1;cx.strokeRect(c*T+3,r*T+3,T-6,T-6)}}
+  if(hover&&S.pick&&!S.over){const ok=buildable(hover.c,hover.r)&&S.coin>=TOW[S.pick].cost;cx.fillStyle=ok?'rgba(255,255,220,.18)':'rgba(220,60,40,.22)';cx.fillRect(hover.c*T,hover.r*T,T,T);
+    if(ok){cx.strokeStyle='rgba(255,240,200,.5)';cx.setLineDash([5,5]);cx.beginPath();cx.arc(hover.c*T+T/2,hover.r*T+T/2,TOW[S.pick].lv[0].rng,0,7);cx.stroke();cx.setLineDash([])}}
+  for(const t of S.towers)drawTower(t,t===S.sel);
+  const order=[...S.en].sort((a,b)=>a.y-b.y);for(const e of order)drawEnemy(e);
+  for(const p of S.shots){
+    if(p.k==='shell'){circle(p.x,p.y,5,'#2b2f28');circle(p.x-1,p.y-1,2,'#9aa68c')}
+    else{cx.save();cx.translate(p.x,p.y);cx.rotate(p.a||0);cx.strokeStyle=p.k==='archer'?'#efe3bf':'#c9a45a';cx.lineWidth=p.k==='archer'?2:2.5;cx.beginPath();cx.moveTo(-(p.k==='archer'?9:5),0);cx.lineTo(4,0);cx.stroke();cx.restore()}
+  }
+  for(const f of S.fx){
+    if(f.k==='smoke'){cx.fillStyle=`rgba(140,155,95,${Math.min(.35,f.t*.2)})`;cx.beginPath();cx.arc(f.x,f.y,f.r,0,7);cx.fill()}
+    else if(f.k==='slash'){cx.strokeStyle=`rgba(230,230,255,${f.t*5})`;cx.lineWidth=3;cx.beginPath();cx.arc(f.x,f.y,14,-.8,.8);cx.stroke()}
+    else if(f.k==='pop'){cx.strokeStyle=f.c;cx.lineWidth=2;cx.beginPath();cx.arc(f.x,f.y,(.4-f.t)*50,0,7);cx.stroke()}
+    else if(f.k==='hit'){cx.fillStyle=`rgba(224,64,42,${f.t})`;cx.fillRect(WALL*T,f.y-20,T,40)}
+  }
+  if(night()){cx.fillStyle='rgba(8,12,40,.42)';cx.fillRect(0,0,W,H);
+    for(const t of S.towers)if(t.t==='sent'){circle(t.x,t.y,22,'rgba(255,70,50,.08)')}}
+}
+
+// ---------- ui ----------
+const bar=$('bar');
+bar.innerHTML=KEYS.map((k,i)=>`<button class="tw" id="tw-${k}" data-k="${k}" aria-pressed="false" title="Key ${i+1}"><span class="n">${TOW[k].n}</span><span class="c">${TOW[k].cost} coin</span></button>`).join('');
+bar.addEventListener('click',e=>{const b=e.target.closest('.tw');if(!b)return;S.pick=S.pick===b.dataset.k?null:b.dataset.k;S.sel=null;ui()});
+const LORE={archer:'Long range, steady arrows. Loses some reach at night.',rep:'Fires fast, light bolts. Weak against armored orcs.',sent:'Short reach, heavy blows. Much stronger at night.',mort:'Splash and burning smoke. Slow to reload.'};
+function ui(){
+  $('hWave').textContent=S.wave;$('hGate').textContent=S.gate;$('hCoin').textContent=S.coin;
+  $('hSpell').textContent=Math.round(spell()*100)+'%';
+  const n=night();$('hTod').textContent=(S.running?'':'Next: ')+(n?'Night':'Day');
+  KEYS.forEach(k=>{const b=$('tw-'+k);b.setAttribute('aria-pressed',String(S.pick===k));b.disabled=S.over})
+  const wb=$('waveBtn');wb.disabled=S.running||S.over;wb.textContent=S.running?`Wave ${S.wave} under way`:`Start wave ${Math.min(10,S.wave+1)}`;
+  const up=$('upBtn'),sl=$('sellBtn'),t=S.sel;
+  if(t){const d=TOW[t.t];up.hidden=false;sl.hidden=false;
+    up.textContent=t.lv?'Upgraded':`${d.un}: ${d.up} coin`;up.disabled=!!t.lv||S.coin<d.up||S.over;
+    sl.textContent=`Sell for ${refund(t)}`;sl.disabled=S.over;
+    $('info').innerHTML=`<strong>${d.n}${t.lv?' ('+d.un+')':''}.</strong> ${LORE[t.t]}`}
+  else{up.hidden=true;sl.hidden=true;
+    $('info').innerHTML=S.pick?`<strong>${TOW[S.pick].n}.</strong> ${LORE[S.pick]} Tap open forest to build.`:'Choose a defender, then tap the map.'}
+}
+const refund=t=>Math.round((TOW[t.t].cost+(t.lv?TOW[t.t].up:0))*.7);
+$('upBtn').onclick=()=>{const t=S.sel;if(!t||t.lv)return;const c=TOW[t.t].up;if(S.coin<c)return;S.coin-=c;t.lv=1;ui()};
+$('sellBtn').onclick=()=>{const t=S.sel;if(!t)return;S.coin+=refund(t);S.towers=S.towers.filter(x=>x!==t);S.sel=null;ui()};
+$('waveBtn').onclick=startWave;
+let speed=1;$('spdBtn').onclick=()=>{speed=speed===1?2:1;$('spdBtn').textContent=`Speed ${speed}×`;$('spdBtn').setAttribute('aria-pressed',String(speed===2))};
+function showOver(){
+  const o=$('over');o.hidden=false;
+  if(S.won){$('oTitle').textContent='The gate held';$('oText').textContent=`The warlord's horn sounds the retreat and the raiders drain back into the forest. Eylon keeps its crate, its blades and its elders, with ${S.gate} of 20 gate strength left.`}
+  else{$('oTitle').textContent='The gate is broken';$('oText').textContent=`The raiders pour into the glade on wave ${S.wave}, as they did on the night of the raid. The watch can try again.`}
+  $('oBtn').textContent='Play again';
+}
+$('oBtn').onclick=()=>{if(S.over){S=fresh();}$('over').hidden=true;ui()};
+
+let hover=null;
+function cell(ev){const r=cv.getBoundingClientRect();const x=(ev.clientX-r.left)*W/r.width,y=(ev.clientY-r.top)*H/r.height;return{c:Math.floor(x/T),r:Math.floor(y/T)}}
+cv.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')hover=cell(e)});
+cv.addEventListener('pointerleave',()=>{hover=null});
+cv.addEventListener('pointerdown',e=>{
+  if(S.over)return;const {c,r}=cell(e),t=towerAt(c,r);
+  if(t){S.sel=S.sel===t?null:t;ui();return}
+  if(S.sel){S.sel=null;ui();return}
+  if(S.pick&&buildable(c,r)&&S.coin>=TOW[S.pick].cost){S.coin-=TOW[S.pick].cost;S.towers.push({t:S.pick,c,r,x:c*T+T/2,y:r*T+T/2,lv:0,cd:0,ang:0});ui()}
+  else if(S.pick&&e.pointerType!=='mouse'){hover={c,r};setTimeout(()=>{hover=null},350)}
+});
+addEventListener('keydown',e=>{
+  if(e.target.closest&&e.target.closest('input,textarea'))return;
+  const i='1234'.indexOf(e.key);if(i>=0){S.pick=KEYS[i];S.sel=null;ui()}
+  else if(e.key===' '&&!S.running&&$('over').hidden){e.preventDefault();startWave()}
+  else if(e.key==='Escape'){S.pick=null;S.sel=null;ui()}
+});
+
+let last=0;
+function loop(ts){const dt=Math.min(.05,(ts-last)/1000||0);last=ts;
+  if($('over').hidden){for(let i=0;i<speed;i++)update(dt)}
+  draw();requestAnimationFrame(loop)}
+
+function start(d){
+  S=fresh();
+  if(d&&d.towers&&!d.over){S.wave=d.wave|0;S.coin=d.coin|0;S.gate=d.gate|0;S.towers=d.towers.filter(t=>TOW[t.t]).map(t=>({t:t.t,c:t.c,r:t.r,x:t.c*T+T/2,y:t.r*T+T/2,lv:t.lv?1:0,cd:0,ang:0}));if(S.wave>0)$('over').hidden=true}
+  ui();requestAnimationFrame(loop);
+}
+window.claude?.hot?.snapshot?.(()=>S&&!S.over?{wave:S.running?S.wave-1:S.wave,coin:S.coin,gate:S.gate,towers:S.towers.map(t=>({t:t.t,c:t.c,r:t.r,lv:t.lv}))}:{});
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
